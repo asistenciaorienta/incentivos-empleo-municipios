@@ -1357,6 +1357,9 @@
   function eligibleParticipantsForSession(session) {
     return eligibleParticipants.filter((participant) =>
       participantFitsSessionContract(participant, session)
+      && (!participant.cancelled_historical_final_only
+        || programsForSession(session).some((program) =>
+          String(program.id) === ACTIVA_T_JOVEN_PROGRAM_ID))
       && (
         participant.normal_final_eligible
         || Boolean(reverseInitialForFinal(participant, session))
@@ -4722,6 +4725,24 @@ function closeAnnexGenerationDialog() {
         }
       }
 
+      // Final historica cancelada: reutilizar la ficha incorporada al SAE.
+      // La excepcion de Final sin Inicial sigue validandose en el servidor.
+      const cancelledHistoricalFinalIds = new Set(
+        registrations
+          .filter((item) =>
+            item.phase === "final"
+            && item.status === "cancelled"
+            && item.sync_status === "synced"
+            && item.program_id === ACTIVA_T_JOVEN_PROGRAM_ID
+            && item.participant?.id
+          )
+          .map((item) => item.participant.id)
+      );
+      const canRepeatCancelledHistoricalFinal = (participant) =>
+        participant.progress_status === "initial_completed"
+        && participant.sync_status === "synced"
+        && cancelledHistoricalFinalIds.has(participant.id);
+
       const attendedInitialByParticipant = new Map(
         registrations
           .filter((item) =>
@@ -4779,18 +4800,24 @@ function closeAnnexGenerationDialog() {
             || historicalWithoutMechanizedInitial
             || pendingInitialByParticipant.has(participant.id)
             || absentFinalParticipantIds.has(participant.id)
+            || canRepeatCancelledHistoricalFinal(participant)
           );
         })
         .map((participant) => ({
           ...participant,
           normal_final_eligible: attendedInitialByParticipant.has(participant.id)
             || participant.progress_status === "new"
-            || absentFinalParticipantIds.has(participant.id),
+            || absentFinalParticipantIds.has(participant.id)
+            || canRepeatCancelledHistoricalFinal(participant),
+          cancelled_historical_final_only: canRepeatCancelledHistoricalFinal(participant)
+            && !attendedInitialByParticipant.has(participant.id)
+            && !absentFinalParticipantIds.has(participant.id),
           pending_initials: pendingInitialByParticipant.get(participant.id) || [],
           ...(attendedInitialByParticipant.get(participant.id) || {}),
           previous_program_id: attendedInitialByParticipant.get(participant.id)?.previous_program_id
             || pendingInitialByParticipant.get(participant.id)?.[0]?.program_id
             || absentFinalProgramByParticipant.get(String(participant.id))
+            || (canRepeatCancelledHistoricalFinal(participant) ? ACTIVA_T_JOVEN_PROGRAM_ID : "")
             || ""
         }))
         .sort((a, b) =>
@@ -6273,6 +6300,12 @@ function closeAnnexGenerationDialog() {
 
         renderSessions();
 
+        return;
+      }
+
+      if (selectedParticipant.cancelled_historical_final_only
+          && String(programId) !== ACTIVA_T_JOVEN_PROGRAM_ID) {
+        showNotice("warning", "La Final histórica cancelada debe repetirse en el programa Activa-T Joven.", elements.finalRegistrationNotice);
         return;
       }
 
