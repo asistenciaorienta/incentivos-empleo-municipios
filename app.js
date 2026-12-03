@@ -510,8 +510,7 @@
       && syncReady
       && !sessionHasStarted(session);
     const canCancel = ["pending", "confirmed", "incident"].includes(registration.status)
-      && !syncProcessing
-      && !sessionHasStarted(session);
+      && !syncProcessing;
     const changeHelp = !canChange && !syncReady
       ? (syncError
         ? "La inscripción requiere revisión antes de poder cambiarla de sesión."
@@ -2306,7 +2305,6 @@
       && !transferred;
     const canCancel = ["pending", "confirmed", "incident"].includes(registration.status)
       && !syncProcessing
-      && !sessionHasStarted(session)
       && !transferred;
     const changeHelp = canChange
       ? ""
@@ -6935,15 +6933,6 @@ function closeAnnexGenerationDialog() {
     const participant = registrationToCancel.participant ?? {};
     const session = registrationToCancel.session ?? {};
 
-    if (sessionHasStarted(session)) {
-      registrationToCancel = null;
-      showNotice(
-        "warning",
-        "La sesión ya ha comenzado y la inscripción ya no puede cancelarse.",
-      );
-      renderRegistrations();
-      return;
-    }
 
     elements.cancelDialogText.textContent = `Se cancelará la inscripción de ${participant.display_name || "la persona"} en “${session.title || "la sesión"}” y se liberará su plaza.`;
     elements.cancelDialog.showModal();
@@ -6957,15 +6946,6 @@ function closeAnnexGenerationDialog() {
   async function confirmCancellation() {
     if (!registrationToCancel) return;
 
-    if (sessionHasStarted(registrationToCancel.session)) {
-      closeCancelDialog();
-      showNotice(
-        "warning",
-        "La sesión ya ha comenzado y la inscripción ya no puede cancelarse.",
-      );
-      renderRegistrations();
-      return;
-    }
 
     elements.confirmCancelButton.disabled = true;
     try {
