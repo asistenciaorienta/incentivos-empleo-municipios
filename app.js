@@ -509,7 +509,7 @@
     const canChange = ["pending", "confirmed"].includes(registration.status)
       && syncReady
       && !sessionHasStarted(session);
-    const canCancel = ["pending", "confirmed", "incident"].includes(registration.status)
+    const canCancel = ["pending", "confirmed", "incident", "attended", "absent"].includes(registration.status)
       && !syncProcessing;
     const changeHelp = !canChange && !syncReady
       ? (syncError
@@ -861,7 +861,7 @@
     const canCreate = started && group.total > 0 && !annexWithoutAttendees(group);
     const downloadedForSignatures = hasDownloadedGeneration(group.session.id);
     const correction = document?.validation_status === "incident" || document?.sync_status === "error";
-    const canUpload = correction || (finished && group.total > 0 && downloadedForSignatures && !document);
+    const canUpload = !annexWithoutAttendees(group) && (correction || (finished && group.total > 0 && downloadedForSignatures && !document));
 
     if (documentViewMode === "create") {
       if (filter === "ready") return !document && canCreate;
@@ -2303,7 +2303,7 @@
       && syncReady
       && !sessionHasStarted(session)
       && !transferred;
-    const canCancel = ["pending", "confirmed", "incident"].includes(registration.status)
+    const canCancel = ["pending", "confirmed", "incident", "attended", "absent"].includes(registration.status)
       && !syncProcessing
       && !transferred;
     const changeHelp = canChange
@@ -3214,12 +3214,15 @@
         document?.validation_status === "incident"
         || document?.sync_status === "error";
 
-      const canUpload = isCorrection
-        || (
-          finished
-          && group.total > 0
-          && downloadedForSignatures
-          && !document
+      const canUpload = !annexWithoutAttendees(group)
+        && (
+          isCorrection
+          || (
+            finished
+            && group.total > 0
+            && downloadedForSignatures
+            && !document
+          )
         );
       let uploadStatus = `<span class="badge upload-pending">Pendiente de subida</span>`;
 
@@ -6934,7 +6937,7 @@ function closeAnnexGenerationDialog() {
     const session = registrationToCancel.session ?? {};
 
 
-    elements.cancelDialogText.textContent = `Se cancelará la inscripción de ${participant.display_name || "la persona"} en “${session.title || "la sesión"}” y se liberará su plaza.`;
+    elements.cancelDialogText.textContent = `Se cancelará la inscripción de ${participant.display_name || "la persona"} en “${session.title || "la sesión"}”. Si ya se ha registrado su asistencia, quedará anulada. Si existe un Anexo I afectado, deberá generar y descargar uno nuevo y, cuando proceda, firmarlo y presentarlo nuevamente.`;
     elements.cancelDialog.showModal();
   }
 
@@ -6955,7 +6958,8 @@ function closeAnnexGenerationDialog() {
       closeCancelDialog();
       await loadRegistrations();
       await loadSessions();
-      showNotice("success", "La inscripción se ha cancelado y la plaza ha quedado libre.");
+      await loadDocuments();
+      showNotice("success", "La inscripción se ha cancelado. Si existía un Anexo I afectado, deberá generar y descargar uno nuevo cuando proceda.");
     } catch (error) {
       closeCancelDialog();
       showNotice("error", error.message || "No se pudo cancelar la inscripción.");
