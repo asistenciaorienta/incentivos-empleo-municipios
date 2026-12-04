@@ -3153,16 +3153,16 @@
       if (document) {
         let documentStateClass = "validation-pending";
         let documentStateLabel = "Pendiente de validación";
-        let documentStateText = "El Anexo I firmado ya fue remitido. No es necesario volver a generarlo.";
+        let documentStateText = "El Anexo I firmado ya fue remitido. Puedes generar una nueva copia si lo necesitas.";
 
         if (document.validation_status === "validated") {
           documentStateClass = "synced";
           documentStateLabel = "Validado por Dirección Provincial";
-          documentStateText = "El circuito documental de esta sesión ya está finalizado.";
+          documentStateText = "El documento está validado. Puedes generar otra copia sin alterar la validación.";
         } else if (document.validation_status === "incident") {
           documentStateClass = "incident";
           documentStateLabel = "Con incidencia";
-          documentStateText = "La corrección debe realizarse desde Subida de Anexos I; no es necesario regenerar el listado.";
+          documentStateText = "Puedes regenerar el listado actualizado y enviar la versión corregida desde Subida de Anexos I.";
         } else if (document.sync_status === "error") {
           documentStateClass = "incident";
           documentStateLabel = "Error en el envío";
@@ -3170,7 +3170,7 @@
         }
 
         contentHtml = `<div class="document-status-column"><strong>Anexo I firmado</strong><div class="status-row"><span class="badge ${documentStateClass}">${escapeHtml(documentStateLabel)}</span></div><small>Versión ${document.version}</small></div><div class="document-status-column"><strong>Situación</strong><span>${escapeHtml(documentStateText)}</span></div>`;
-        actionHtml = `<span class="creation-already-submitted">Anexo I ya remitido</span>`;
+        contentHtml += `<div class="document-status-column"><strong>Listado para firmas</strong>${generationStatusHtml}</div>`;
       } else {
         let availability = "";
         if (!started) {
@@ -3185,6 +3185,22 @@
 
         contentHtml = `<div class="document-status-column"><strong>Asistencia</strong><span>${escapeHtml(availability)}</span></div><div class="document-status-column"><strong>Listado para firmas</strong>${generationStatusHtml}</div>`;
 
+      }
+
+
+        const previouslyDownloaded = annexGenerationRequests.some(
+          (item) =>
+            item.session_id === group.session.id
+            && (
+              item.status === "downloaded"
+              || Boolean(item.downloaded_at)
+            )
+        );
+
+        if (previouslyDownloaded) {
+          contentHtml += `<div class="document-status-column"><strong>Historial de descarga</strong><div class="status-row"><span class="badge synced">Descargado anteriormente</span></div></div>`;
+        }
+
         if (generation?.status === "pending" || generation?.status === "processing") {
           actionHtml = `<button class="button secondary small" type="button" disabled>Generando…</button>`;
         } else if (generation?.status === "ready" && localGenerationKey && generation.storage_path && downloadAvailable) {
@@ -3192,7 +3208,7 @@
         } else if (generation?.status === "ready" && localGenerationKey && generation.storage_path) {
           actionHtml = `<button class="button secondary small" type="button" disabled>Descargar desde las ${escapeHtml(annexDownloadTimeLabel(group.session))}</button>`;
         } else if (canCreate) {
-          const generateLabel = generation?.status === "downloaded"
+          const generateLabel = document || generation?.status === "downloaded"
             ? "Volver a generar Anexo I"
             : generation?.status === "error"
               ? "Volver a generar Anexo I"
@@ -3208,7 +3224,6 @@
         } else {
           actionHtml = `<button class="button secondary small" type="button" disabled>No disponible todavía</button>`;
         }
-      }
     } else if (documentViewMode === "upload") {
       const isCorrection =
         document?.validation_status === "incident"
@@ -4133,7 +4148,18 @@ function closeAnnexGenerationDialog() {
       await client.storage.from(request.storage_bucket).remove([request.storage_path]);
       localStorage.removeItem(annexKeyStorageName(request.id));
       await loadDocuments();
-      showNotice("success", "Anexo I descargado. Imprímelo para recoger las firmas manuscritas de las personas asistentes y, después, obtén la firma digital de la persona responsable del ayuntamiento.");
+      const submittedDocument = latestDocumentForSession(request.session_id);
+
+      if (
+        submittedDocument?.validation_status === "incident"
+        || submittedDocument?.sync_status === "error"
+      ) {
+        showNotice("success", "Anexo I descargado. Una vez corregido y firmado, remite la nueva versión desde Subida de Anexos I.");
+      } else if (submittedDocument) {
+        showNotice("success", "Anexo I descargado nuevamente. El documento firmado que ya presentaste conserva su estado.");
+      } else {
+        showNotice("success", "Anexo I descargado. Imprímelo para recoger las firmas manuscritas de las personas asistentes y, después, obtén la firma digital de la persona responsable del ayuntamiento. Recuerda subir el Anexo I firmado.");
+      }
     } catch (error) {
       showNotice("error", `No se pudo descargar y procesar el Anexo I: ${error.message}`);
     }
